@@ -65,15 +65,30 @@ export function QuizPlayPage() {
     const value = previous === optionId ? null : optionId // tapping the chosen option again clears it
     setAnswers((a) => ({ ...a, [orderNo]: value }))
     setSaving((s) => ({ ...s, [orderNo]: 'saving' }))
+    const save = () => api.post(`/quiz/attempts/${paper.id}/answer`, { orderNo, optionId: value })
     try {
-      await api.put(`/quiz/attempts/${paper.id}/answer`, { orderNo, optionId: value })
+      try {
+        await save()
+      } catch (first) {
+        // A dropped connection gets one quiet retry before the student is told.
+        if (first?.response) throw first
+        await new Promise((r) => setTimeout(r, 1200))
+        await save()
+      }
       setSaving((s) => ({ ...s, [orderNo]: undefined }))
+      setNotice('')
     } catch (e) {
       if (['ATTEMPT_EXPIRED', 'ATTEMPT_FINISHED'].includes(errorCode(e))) { navigate(`/quiz/result/${paper.id}`, { replace: true }); return }
       // Roll back so the screen always shows what the server actually has.
       setAnswers((a) => ({ ...a, [orderNo]: previous }))
       setSaving((s) => ({ ...s, [orderNo]: 'error' }))
       setNotice(`Your answer to question ${orderNo} was not saved. ${errorMessage(e)}`)
+    }
+  }
+
+  const goBack = async () => {
+    if (await confirm('Leave the quiz for now?', 'Your answers are saved and you can continue later, but the timer keeps running.', 'Leave')) {
+      navigate('/section/quiz')
     }
   }
 
@@ -102,7 +117,8 @@ export function QuizPlayPage() {
       <div className="play-shell py-3 px-2">
         <div className="container" style={{ maxWidth: 860 }}>
           <div className="d-flex justify-content-between align-items-center mb-3 gap-2">
-            <div>
+            <button className="btn btn-sm btn-outline-light rounded-pill text-nowrap flex-shrink-0" onClick={goBack}><i className="bi bi-arrow-left me-1" aria-hidden="true" />Back</button>
+            <div className="text-center flex-grow-1">
               <div className="fw-bold">{paper.title}</div>
               <div className="small text-white-50">{answered} of {paper.questions.length} answered{paper.negativeMarks > 0 && ` · −${paper.negativeMarks} for a wrong answer`}</div>
             </div>

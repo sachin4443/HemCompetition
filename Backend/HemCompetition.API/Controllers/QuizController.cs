@@ -61,6 +61,9 @@ public class QuizController(AppDbContext db, QuizAttemptService quizzes, Competi
         return Ok(QuizAttemptService.PaperView(attempt));
     }
 
+    // POST is what the app uses. IIS with the WebDAV module installed rejects PUT with an empty 405,
+    // which showed up as "your answer was not saved"; PUT is still accepted for compatibility.
+    [HttpPost("attempts/{attemptId:guid}/answer")]
     [HttpPut("attempts/{attemptId:guid}/answer")]
     public async Task<IActionResult> Answer(Guid attemptId, [FromBody] AnswerRequest model)
     {

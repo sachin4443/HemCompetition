@@ -321,7 +321,8 @@ public class LegacyUpgradeTests(LegacyUpgradeTests.LegacyApp app) : IClassFixtur
     {
         await app.DbAsync(async db =>
         {
-            Assert.Equal(2, (await db.Database.GetAppliedMigrationsAsync()).Count());
+            Assert.Equal(db.Database.GetMigrations().Count(), (await db.Database.GetAppliedMigrationsAsync()).Count());
+            Assert.Empty(await db.Database.GetPendingMigrationsAsync());
             Assert.Equal(3, await db.AuthUsers.CountAsync());
             Assert.Equal(6, await db.Games.CountAsync());
             Assert.Equal("HEM Competition 2026", (await db.CompetitionSettings.SingleAsync()).CompetitionName);

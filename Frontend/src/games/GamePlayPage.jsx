@@ -79,7 +79,7 @@ export default function GamePlayPage() {
 
   const submit = useCallback((answer) => act('submit', { roundNo: attempt.currentRound, answer: answer || answerRef.current || {} }, (data) => {
     setAttempt(data.attempt)
-    if (data.correct) toast('Correct! Answer saved.')
+    if (data.correct) toast('Your answer saved.')
     else setMessage({ tone: 'warning', text: data.message || 'That is not correct. Try again.' })
   }), [act, attempt])
 
@@ -126,7 +126,7 @@ export default function GamePlayPage() {
       <div className="play-shell py-3 px-2">
         <div className="container" style={{ maxWidth: 760 }}>
           <div className="d-flex justify-content-between align-items-center mb-3 gap-2">
-            <Link to={`/section/${sectionKey}`} className="btn btn-sm btn-outline-light rounded-pill"><i className="bi bi-arrow-left me-1" aria-hidden="true" />Back</Link>
+            <Link to={`/section/${sectionKey}`} className="btn btn-sm btn-outline-light rounded-pill text-nowrap flex-shrink-0"><i className="bi bi-arrow-left me-1" aria-hidden="true" />Back</Link>
             <div className="text-center">
               <div className="fw-bold">{attempt.gameName}</div>
               <div className="progress-dots mt-1" aria-label={`Question ${attempt.currentRound} of ${attempt.totalRounds}`}>

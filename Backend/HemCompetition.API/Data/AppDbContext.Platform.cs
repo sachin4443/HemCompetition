@@ -145,6 +145,7 @@ public partial class AppDbContext
             e.Property(x => x.Word).HasMaxLength(40).IsRequired();
             e.Property(x => x.Clue).HasMaxLength(500);
             e.Property(x => x.Topic).HasMaxLength(100);
+            e.Property(x => x.SourceWord).HasMaxLength(40);
             e.HasIndex(x => x.Word).IsUnique();
         });
         b.Entity<GameAttempt>(e =>

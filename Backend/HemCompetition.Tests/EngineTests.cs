@@ -208,6 +208,41 @@ public class EngineTests
     }
 
     [Fact]
+    public void WordChallenge_shows_letters_the_answer_can_be_built_from()
+    {
+        var engine = new WordChallengeEngine();
+        // The admin's source word is used when it fits.
+        var ctx = new GenerationContext { Rng = new Random(1), Words = [new WordEntry("RAISIN", "Dried grape", "Food", "VISIONARY")] };
+        var round = engine.Generate(ctx);
+        Assert.Equal("VISIONARY", round.Puzzle["letters"]!.GetValue<string>());
+        Assert.True(round.Puzzle["lettersAreWord"]!.GetValue<bool>());
+        Assert.True(engine.Validate(round.Puzzle, round.Solution, Json(new { answer = "raisin" })).IsCorrect);
+        // A word that cannot be built from the letters is refused with a clear message.
+        Assert.Equal("Use only the letters shown.", engine.Validate(round.Puzzle, round.Solution, Json(new { answer = "RAISIT" })).Message);
+
+        // Without a source word every round still offers letters that contain the answer.
+        var bank = Ctx(Difficulty.Hard, 5, words: true);
+        for (var i = 0; i < 30; i++)
+        {
+            var r = engine.Generate(bank);
+            var answer = r.Solution["answer"]!.GetValue<string>();
+            var letters = r.Puzzle["letters"]!.GetValue<string>();
+            Assert.True(EngineHelpers.CanBuild(answer, letters), $"{answer} from {letters}");
+            Assert.DoesNotContain(answer, letters);
+            Assert.True(letters.Length > answer.Length);
+        }
+    }
+
+    [Fact]
+    public void Game24_uses_only_numbers_one_to_nine()
+    {
+        var engine = new Game24Engine();
+        foreach (var d in Enum.GetValues<Difficulty>())
+            for (var seed = 0; seed < 100; seed++)
+                Assert.All(engine.Generate(Ctx(d, seed)).Puzzle["numbers"]!.AsArray(), n => Assert.InRange(n!.GetValue<int>(), 1, 9));
+    }
+
+    [Fact]
     public void Word_engines_report_an_empty_word_bank_clearly()
     {
         var ctx = new GenerationContext { Rng = new Random(1) };

@@ -171,6 +171,12 @@ export function ProctoringProvider({ children }) {
 
   const needsCamera = !!(config?.proctoringRequired && config?.cameraRequired && config?.sessionActive)
 
+  // Leaves room at the bottom of every page so the camera preview never covers a button.
+  useEffect(() => {
+    document.body.classList.toggle('has-cam', needsCamera)
+    return () => document.body.classList.remove('has-cam')
+  }, [needsCamera])
+
   useEffect(() => {
     if (!config) return undefined
     if (!needsCamera) { setCamera('off'); return undefined }

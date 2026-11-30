@@ -4,7 +4,7 @@ using HemCompetition.API.Domain;
 
 namespace HemCompetition.API.Games;
 
-public sealed record WordEntry(string Word, string? Clue, string? Topic);
+public sealed record WordEntry(string Word, string? Clue, string? Topic, string? SourceWord = null);
 
 /// <summary>Everything an engine may use to build one round.</summary>
 public sealed class GenerationContext
@@ -131,6 +131,15 @@ public static class EngineHelpers
     }
 
     public static string SortedLetters(string word) => new(word.OrderBy(c => c).ToArray());
+
+    /// <summary>True when every letter of <paramref name="word"/> can be taken from <paramref name="letters"/> (each letter used once).</summary>
+    public static bool CanBuild(string word, string letters)
+    {
+        var available = letters.GroupBy(c => c).ToDictionary(g => g.Key, g => g.Count());
+        foreach (var g in word.GroupBy(c => c))
+            if (!available.TryGetValue(g.Key, out var n) || n < g.Count()) return false;
+        return true;
+    }
 }
 
 /// <summary>Latin square generation and counting shared by KenKen and Futoshiki.</summary>

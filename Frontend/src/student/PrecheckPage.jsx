@@ -4,26 +4,16 @@ import { FaceDetector, FilesetResolver } from '@mediapipe/tasks-vision'
 import api, { errorMessage } from '../api/client'
 import { useStudentAuth } from '../auth/StudentAuth'
 import { openCamera } from '../proctoring/ProctoringProvider'
-import { Check, ErrorBox, Spinner } from '../ui/kit'
+import { ErrorBox, Spinner } from '../ui/kit'
 
+// Short, simple rules for young students. The full explanation is under "Read more".
 const RULES = [
-  'Work alone. Only you may be visible to the camera while you play.',
-  'Stay on the competition page. Do not switch tabs, windows or apps.',
-  'Keep the page in fullscreen while a game or quiz is open.',
-  'Do not copy, paste, or use developer tools.',
-  'Use one device and one browser tab. Signing in elsewhere ends this session.',
-  '"Next" skips a question for good. "Skip" leaves the whole game and you cannot return to it.',
+  ['bi-person-fill', 'Sit alone in front of the camera.'],
+  ['bi-window-stack', 'Stay on this page. Do not open other tabs or apps.'],
+  ['bi-arrows-fullscreen', 'Keep the screen full (fullscreen).'],
+  ['bi-clipboard-x', 'No copy, paste or help from others.'],
+  ['bi-skip-forward-fill', '"Next" skips a question. "Skip" ends the whole game.'],
 ]
-
-function CheckRow({ state, label, detail }) {
-  const icon = state === 'ok' ? 'bi-check-circle-fill text-success' : state === 'fail' ? 'bi-x-circle-fill text-danger' : state === 'warn' ? 'bi-exclamation-circle-fill text-warning' : 'bi-hourglass-split text-secondary'
-  return (
-    <li className="d-flex gap-2 align-items-start py-2 border-bottom">
-      <i className={`bi ${icon} fs-5`} aria-hidden="true" />
-      <div><div className="fw-semibold">{label}</div>{detail && <div className="small text-secondary">{detail}</div>}</div>
-    </li>
-  )
-}
 
 /**
  * Shown after sign-in and before the dashboard: explains monitoring, asks for explicit consent,
@@ -111,85 +101,98 @@ export default function PrecheckPage() {
     }
   }
 
+  const step = (n, title) => (
+    <h2 className="h5 fw-bold d-flex align-items-center gap-2 mb-3">
+      <span className="badge rounded-circle text-bg-success d-inline-flex align-items-center justify-content-center" style={{ width: 30, height: 30 }}>{n}</span>{title}
+    </h2>
+  )
+
   return (
-    <div className="container py-4" style={{ maxWidth: 920 }}>
+    <div className="container py-3 py-md-4 fade-in" style={{ maxWidth: 600 }}>
       <div className="d-flex justify-content-between align-items-center mb-3">
-        <h1 className="h4 fw-bold m-0"><i className="bi bi-shield-check text-success me-2" aria-hidden="true" />Before you start</h1>
+        <h1 className="h4 fw-bold m-0">Before you start</h1>
         <button className="btn btn-sm btn-outline-secondary" onClick={() => logout().then(() => navigate('/'))}>Sign out</button>
       </div>
 
-      <div className="row g-3">
-        <div className="col-12 col-lg-6">
-          <div className="card border-0 shadow-sm rounded-4 h-100">
-            <div className="card-body">
-              <h2 className="h6 fw-bold">Fair competition rules</h2>
-              <ol className="small ps-3 mb-3">{RULES.map((r) => <li key={r} className="mb-1">{r}</li>)}</ol>
-              <p className="small"><a href="/Competition.pdf" target="_blank" rel="noopener noreferrer"><i className="bi bi-file-earmark-pdf me-1" aria-hidden="true" />Open the illustrated user guide (PDF)</a></p>
+      {!online && <div className="alert alert-danger">You are offline. Connect to the internet to continue.</div>}
+      {!fullscreenOk && <div className="alert alert-warning small">This browser cannot go fullscreen. You can still continue.</div>}
 
-              {status.proctoringRequired && (
-                <>
-                  <h2 className="h6 fw-bold">How monitoring works</h2>
-                  <ul className="small ps-3 mb-0">
-                    {cameraNeeded && <li>Your camera stays on while you are signed in. Face detection runs on your own device; video is <strong>not</strong> streamed or recorded continuously.</li>}
-                    {cameraNeeded && <li>The system only checks whether one person is visible. It does <strong>not</strong> identify you by your face.</li>}
-                    <li>Rule violations (for example leaving the page) are recorded with the time they happened.</li>
-                    {status.evidenceCaptureEnabled && cameraNeeded && (
-                      <li>When a violation is detected, one photo{status.videoEvidenceEnabled ? ` and, if you agree, a ${status.videoClipSeconds}-second clip` : ''} may be saved as evidence.</li>
-                    )}
-                    {status.evidenceCaptureEnabled && <li>Evidence can be seen only by authorised reviewers and is deleted after {status.evidenceRetentionDays} days.</li>}
-                    <li>A detection is not treated as proof of cheating. Repeated or serious violations are reviewed by a person, and you can ask for a review of any restriction.</li>
-                  </ul>
-                </>
-              )}
-            </div>
-          </div>
-        </div>
-
-        <div className="col-12 col-lg-6">
-          <div className="card border-0 shadow-sm rounded-4 mb-3">
-            <div className="card-body">
-              <h2 className="h6 fw-bold">Device check</h2>
-              <ul className="list-unstyled mb-0">
-                <CheckRow state={online ? 'ok' : 'fail'} label="Internet connection" detail={online ? 'Connected' : 'You appear to be offline.'} />
-                <CheckRow state={fullscreenOk ? 'ok' : 'warn'} label="Fullscreen mode"
-                  detail={fullscreenOk ? 'Supported' : 'This browser cannot go fullscreen; the competition will run without it.'} />
-                {cameraNeeded && <CheckRow state={cam.state === 'idle' ? 'pending' : cam.state} label="Camera" detail={cam.detail} />}
-              </ul>
-              {cameraNeeded && (
-                <div className="mt-3">
-                  <div className="ratio ratio-4x3 bg-dark rounded-3 overflow-hidden mb-2" style={{ maxWidth: 320 }}>
-                    <video ref={videoRef} muted playsInline style={{ transform: 'scaleX(-1)', objectFit: 'cover' }} aria-label="Camera preview" />
-                  </div>
-                  {faces != null && <div className="small text-secondary mb-2">People detected: {faces}</div>}
-                  <button className="btn btn-outline-success" onClick={testCamera} disabled={cam.state === 'pending'}>
-                    <i className="bi bi-camera-video me-2" aria-hidden="true" />{cam.state === 'idle' ? 'Turn on camera and test' : 'Test again'}
-                  </button>
-                </div>
-              )}
-            </div>
-          </div>
-
-          <div className="card border-0 shadow-sm rounded-4">
-            <div className="card-body">
-              <h2 className="h6 fw-bold">Your consent</h2>
-              <Check switchStyle={false} checked={terms} onChange={setTerms}
-                label={status.proctoringRequired ? 'I have read the rules and agree to be monitored as described.' : 'I have read and accept the competition rules.'} />
+      <div className="card border-0 shadow-sm rounded-4 mb-3"><div className="card-body p-4">
+        {step(1, 'Rules')}
+        <ul className="list-unstyled mb-2">
+          {RULES.map(([icon, text]) => (
+            <li key={text} className="d-flex align-items-center gap-3 mb-2 fs-6">
+              <i className={`bi ${icon} fs-4 text-success`} aria-hidden="true" /><span>{text}</span>
+            </li>
+          ))}
+        </ul>
+        {status.proctoringRequired && (
+          <details className="small mt-2">
+            <summary className="text-primary" style={{ cursor: 'pointer' }}>Read more about the camera and monitoring</summary>
+            <ul className="ps-3 mt-2 mb-0 text-secondary">
+              {cameraNeeded && <li>The camera stays on while you play. It only checks that one person is in front of it. It does not know who you are, and the video is not sent anywhere.</li>}
+              <li>If a rule is broken, the time is noted.</li>
               {status.evidenceCaptureEnabled && cameraNeeded && (
-                <Check switchStyle={false} checked={evidence} onChange={(v) => { setEvidence(v); if (!v) setVideo(false) }}
-                  label="I agree that a photo may be captured when a violation is detected." />
+                <li>If you agree below, one photo{status.videoEvidenceEnabled ? ` (and, if you also agree, a ${status.videoClipSeconds}-second video)` : ''} may be saved at that moment.</li>
               )}
-              {status.videoEvidenceEnabled && cameraNeeded && (
-                <Check switchStyle={false} checked={video} onChange={setVideo} disabled={!evidence}
-                  label={`Optional: I also agree to a short video clip (${status.videoClipSeconds} seconds) in that case.`} />
-              )}
-              <button className="btn btn-success btn-lg w-100 rounded-pill mt-2" disabled={!canContinue || busy} onClick={proceed}>
-                {busy && <span className="spinner-border spinner-border-sm me-2" aria-hidden="true" />}Accept and continue
-              </button>
-              {!canContinue && <div className="form-text">Complete the checks and tick the required boxes to continue.</div>}
-            </div>
+              {status.evidenceCaptureEnabled && <li>Only the competition team can see these, and they are deleted after {status.evidenceRetentionDays} days.</li>}
+              <li>A person checks every serious case. You can always ask for a review.</li>
+            </ul>
+          </details>
+        )}
+        <a className="small d-inline-block mt-2" href="/Competition.pdf" target="_blank" rel="noopener noreferrer">
+          <i className="bi bi-file-earmark-pdf me-1" aria-hidden="true" />See the picture guide
+        </a>
+      </div></div>
+
+      {cameraNeeded && (
+        <div className="card border-0 shadow-sm rounded-4 mb-3"><div className="card-body p-4 text-center">
+          <div className="text-start">{step(2, 'Camera check')}</div>
+          <div className="ratio ratio-4x3 bg-dark rounded-3 overflow-hidden mb-3 mx-auto" style={{ maxWidth: 300 }}>
+            <video ref={videoRef} muted playsInline style={{ transform: 'scaleX(-1)', objectFit: 'cover' }} aria-label="Camera preview" />
           </div>
-        </div>
-      </div>
+          {cam.state === 'ok' && <div className="alert alert-success py-2"><i className="bi bi-check-circle-fill me-2" aria-hidden="true" />Camera is working. We can see you.</div>}
+          {cam.state === 'fail' && <div className="alert alert-danger py-2 small">{cam.detail}</div>}
+          {cam.state === 'pending' && <div className="text-secondary small mb-2">{cam.detail}</div>}
+          {cam.state !== 'ok' && (
+            <button className="btn btn-success btn-lg rounded-pill px-4" onClick={testCamera} disabled={cam.state === 'pending'}>
+              <i className="bi bi-camera-video-fill me-2" aria-hidden="true" />{cam.state === 'idle' ? 'Check my camera' : 'Try again'}
+            </button>
+          )}
+          {faces != null && cam.state !== 'ok' && <div className="small text-secondary mt-2">People seen: {faces}</div>}
+        </div></div>
+      )}
+
+      <div className="card border-0 shadow-sm rounded-4"><div className="card-body p-4">
+        {step(cameraNeeded ? 3 : 2, 'I agree')}
+        <label className="d-flex gap-3 align-items-start mb-3 fs-6" style={{ cursor: 'pointer' }}>
+          <input type="checkbox" className="form-check-input mt-1 flex-shrink-0" style={{ width: 24, height: 24 }} checked={terms}
+            onChange={(e) => {
+              setTerms(e.target.checked)
+              // For young students the photo consent is part of the same promise when the camera is used.
+              if (status.evidenceCaptureEnabled && cameraNeeded) { setEvidence(e.target.checked); if (!e.target.checked) setVideo(false) }
+            }} />
+          <span>
+            I will follow the rules{cameraNeeded ? ' and keep my camera on' : ''}.
+            {status.evidenceCaptureEnabled && cameraNeeded && ' A photo may be taken if a rule is broken.'}
+          </span>
+        </label>
+        {status.videoEvidenceEnabled && cameraNeeded && (
+          <label className="d-flex gap-3 align-items-start mb-3 small text-secondary" style={{ cursor: 'pointer' }}>
+            <input type="checkbox" className="form-check-input mt-0 flex-shrink-0" style={{ width: 20, height: 20 }} checked={video} disabled={!evidence}
+              onChange={(e) => setVideo(e.target.checked)} />
+            <span>Optional: a short video ({status.videoClipSeconds} seconds) may also be saved.</span>
+          </label>
+        )}
+        <button className="btn btn-success btn-lg w-100 rounded-pill py-3 fs-5" disabled={!canContinue || busy} onClick={proceed}>
+          {busy && <span className="spinner-border spinner-border-sm me-2" aria-hidden="true" />}Start
+        </button>
+        {!canContinue && (
+          <div className="form-text text-center mt-2">
+            {cameraNeeded && cam.state !== 'ok' ? 'First check your camera, then tick the box.' : 'Tick the box to start.'}
+          </div>
+        )}
+      </div></div>
     </div>
   )
 }

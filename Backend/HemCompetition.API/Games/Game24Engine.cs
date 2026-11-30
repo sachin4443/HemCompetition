@@ -13,8 +13,8 @@ public sealed class Game24Engine : IGameEngine
 
     public GeneratedRound Generate(GenerationContext ctx)
     {
-        var max = ctx.ConfigInt("maxNumber", ctx.Difficulty switch { Difficulty.Easy => 9, Difficulty.Medium => 10, _ => 13 });
-        max = Math.Clamp(max, 4, 20);
+        // Cards 1 to 9 only (smaller maximum allowed through the "maxNumber" option).
+        var max = Math.Clamp(ctx.ConfigInt("maxNumber", 9), 4, 9);
         // Easy puzzles must be solvable without division.
         var allowDivision = ctx.Difficulty != Difficulty.Easy;
         for (var attempt = 0; attempt < 5000; attempt++)

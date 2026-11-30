@@ -1924,6 +1924,11 @@ namespace HemCompetition.API.Data.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("is_active");
 
+                    b.Property<string>("SourceWord")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("source_word");
+
                     b.Property<string>("Topic")
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)")

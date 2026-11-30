@@ -36,7 +36,7 @@ public sealed class GameAttemptService(AppDbContext db, GameEngineRegistry engin
             Config = JsonNode.Parse(game.Config) as JsonObject ?? new JsonObject(),
             Words = engine.RequiresWords
                 ? await db.WordBank.AsNoTracking().Where(w => w.IsActive)
-                    .Select(w => new WordEntry(w.Word, w.Clue, w.Topic)).ToListAsync()
+                    .Select(w => new WordEntry(w.Word, w.Clue, w.Topic, w.SourceWord)).ToListAsync()
                 : []
         };
 
