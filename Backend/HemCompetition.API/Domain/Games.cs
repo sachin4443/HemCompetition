@@ -42,6 +42,11 @@ public class WordBankEntry
     /// <summary>Question shown in Word Challenge. Words without a clue are used only by Scramble and Puzzle.</summary>
     public string? Clue { get; set; }
     public string? Topic { get; set; }
+    /// <summary>
+    /// Word Challenge only: the word whose letters the student builds the answer from
+    /// (for example VISIONARY for the answer RAISIN). Optional; generated when missing.
+    /// </summary>
+    public string? SourceWord { get; set; }
     public Difficulty Difficulty { get; set; } = Difficulty.Medium;
     public bool IsActive { get; set; } = true;
     public DateTime CreatedAtUtc { get; set; }

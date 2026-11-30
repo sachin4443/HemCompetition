@@ -50,12 +50,12 @@ history, leaderboard, admin screens and reports need no change.
 
 | Game | Engine | Generation | Validation |
 |---|---|---|---|
-| Game 24 | `game24` | random numbers that a solver proves can make 24 | expression parsed and evaluated with exact fractions; each number used once (never `eval`) |
+| Game 24 | `game24` | four numbers from 1 to 9 that a solver proves can make 24 | expression parsed and evaluated with exact fractions; each number used once (never `eval`) |
 | KenKen | `kenken` | random Latin square cut into arithmetic cages, unique solution preferred | by the rules (rows, columns, every cage) |
 | Futoshiki | `futoshiki` | random Latin square; clues added until exactly one solution remains | by the rules (givens, rows, columns, every sign) |
 | Scramble | `scramble` | words drawn from the word bank; highlighted letters spell the final word | each row and the final word, accepting valid anagrams from the bank |
 | Puzzle | `puzzle` | word-search grid built server-side | each word must lie on a straight line in the grid |
-| Word Challenge | `word` | clue + length from the word bank | exact word |
+| Word Challenge | `word` | clue from the word bank, plus a word whose letters build the answer (admin's source word, a containing word from the bank, or shuffled letters) | exact word, built only from the letters shown |
 
 ## Mega Quiz
 

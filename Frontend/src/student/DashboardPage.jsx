@@ -13,13 +13,13 @@ function useSections() {
     items: c.key === 'quiz'
       ? (quizzes.data || []).map((q, i) => ({
         kind: 'quiz', id: q.id, name: q.title, description: q.description, status: q.status, attemptId: q.attemptId,
-        image: QUIZ_IMAGES[i % QUIZ_IMAGES.length],
+        image: QUIZ_IMAGES[i], nameInImage: i < QUIZ_IMAGES.length,
         meta: `${q.questionCount} questions · ${q.durationMinutes} min${q.negativeMarks > 0 ? ` · −${q.negativeMarks} for a wrong answer` : ''}`,
         to: `/quiz/${q.id}`,
       }))
       : c.games.map((g) => ({
         kind: 'game', id: g.key, name: g.name, description: g.description, status: g.status, attemptId: g.attemptId,
-        image: GAME_INFO[g.key]?.image, rules: GAME_INFO[g.key]?.rules || [],
+        image: GAME_INFO[g.key]?.image, nameInImage: !!GAME_INFO[g.key]?.nameInImage, rules: GAME_INFO[g.key]?.rules || [],
         meta: `${g.rounds} rounds${g.timeLimitSeconds ? ` · ${Math.round(g.timeLimitSeconds / 60)} min` : ''}`,
         progress: g.progress, rounds: g.rounds, to: `/play/${g.key}`,
       })),
@@ -148,10 +148,11 @@ export default function DashboardPage() {
               return (
                 <div className="col-12 col-md-6 col-xl-4" key={s.key}>
                   <div className="card border-0 shadow-sm rounded-4 h-100 text-center card-lift">
-                    <div className="p-3 pb-0"><img src={SECTION_ART[s.key]?.image} alt="" className="img-fluid" style={{ height: 170, objectFit: 'contain' }} /></div>
-                    <div className="card-body d-flex flex-column">
-                      <h2 className="h5 fw-bold mb-1">{s.name}</h2>
-                      <p className="text-secondary small mb-2">{SECTION_ART[s.key]?.blurb}</p>
+                    <div className="p-3 pb-0"><img src={SECTION_ART[s.key]?.image} alt="" className="img-fluid" style={{ height: 190, objectFit: 'contain' }} /></div>
+                    <div className="card-body d-flex flex-column pt-2">
+                      {/* The picture already shows the section name; keep it for screen readers only. */}
+                      <h2 className="visually-hidden">{s.name}</h2>
+                      <p className="text-secondary small mb-1">{SECTION_ART[s.key]?.blurb}</p>
                       <div className="small text-secondary mb-3">{status === 'empty' ? 'Nothing available yet' : `${done} of ${s.items.length} completed`}</div>
                       <Link to={`/section/${s.key}`} className={`btn ${status === 'finished' ? 'btn-outline-secondary' : btn.className} btn-lg rounded-pill mt-auto ${status === 'empty' ? 'disabled' : ''}`}>
                         <i className={`bi ${btn.icon} me-2`} aria-hidden="true" />{status === 'finished' ? 'Completed · view' : status === 'in_progress' ? 'Continue' : 'Start Challenge'}
@@ -207,7 +208,7 @@ export function SectionPage() {
               <div className="card border-0 shadow-sm rounded-4 h-100 text-center card-lift">
                 {item.image && <div className="p-3 pb-0"><img src={item.image} alt="" className="img-fluid" style={{ height: 140, objectFit: 'contain' }} /></div>}
                 <div className="card-body d-flex flex-column">
-                  <h2 className="h5 fw-bold mb-1">{item.name}</h2>
+                  <h2 className={item.image && item.nameInImage ? 'visually-hidden' : 'h5 fw-bold mb-1'}>{item.name}</h2>
                   <p className="text-secondary small mb-1">{item.description}</p>
                   <div className="small text-secondary mb-3">{item.meta}{item.status === 'in_progress' && item.kind === 'game' && ` · ${item.progress}/${item.rounds} done`}</div>
                   <div className="d-flex gap-2 mt-auto">

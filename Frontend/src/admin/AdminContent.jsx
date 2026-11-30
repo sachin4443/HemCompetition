@@ -275,7 +275,7 @@ function GameForm({ game, onClose, onSaved }) {
     })
   }
   const HINTS = {
-    game24: '{"maxNumber": 10}', kenken: '{"size": 3} (3 to 5)', futoshiki: '{"size": 4} (4 or 5)',
+    game24: '{"maxNumber": 9} (4 to 9; numbers are always from 1)', kenken: '{"size": 3} (3 to 5)', futoshiki: '{"size": 4} (4 or 5)',
     scramble: '{"rows": 4} (3 to 7 words per puzzle)', puzzle: '{"gridSize": 10, "words": 5}', word: 'No options',
   }
   return (
@@ -345,7 +345,7 @@ export function GamesPage() {
 // ============================================================================= Word bank
 
 function WordForm({ word, onClose, onSaved }) {
-  const f = useForm({ word: word.word || '', clue: word.clue || '', topic: word.topic || '', difficulty: word.difficulty || 'Medium', isActive: word.isActive ?? true })
+  const f = useForm({ word: word.word || '', clue: word.clue || '', topic: word.topic || '', sourceWord: word.sourceWord || '', difficulty: word.difficulty || 'Medium', isActive: word.isActive ?? true })
   const save = (v) => (word.id ? api.put(`/admin/games/words/${word.id}`, v) : api.post('/admin/games/words', v))
   return (
     <Modal title={word.id ? 'Edit word' : 'Add word'} onClose={onClose}>
@@ -353,6 +353,9 @@ function WordForm({ word, onClose, onSaved }) {
         <FormError error={f.error} />
         <Field label="Word" hint="3–20 letters, no spaces."><input className="form-control text-uppercase" value={f.values.word} onChange={f.set('word')} required pattern="[A-Za-z]{3,20}" /></Field>
         <Field label="Clue" hint="Needed for Word Challenge. Words without a clue are still used by Scramble and Puzzle."><input className="form-control" value={f.values.clue} onChange={f.set('clue')} maxLength={500} /></Field>
+        <Field label="Source word (Word Challenge)" hint="The student builds the answer from this word's letters, e.g. VISIONARY for RAISIN. Leave empty to choose one automatically.">
+          <input className="form-control text-uppercase" value={f.values.sourceWord} onChange={f.set('sourceWord')} pattern="[A-Za-z]{0,40}" />
+        </Field>
         <div className="row g-2">
           <div className="col-6"><Field label="Topic"><input className="form-control" value={f.values.topic} onChange={f.set('topic')} /></Field></div>
           <div className="col-6"><Field label="Difficulty"><select className="form-select" value={f.values.difficulty} onChange={f.set('difficulty')}>{DIFFICULTIES.map((d) => <option key={d}>{d}</option>)}</select></Field></div>
@@ -373,7 +376,7 @@ export function WordBankPage() {
     <>
       <PageHeader title="Word bank" subtitle="The vocabulary Scramble, Puzzle and Word Challenge are generated from.">
         <DownloadButton url="/admin/games/words/export" name="word-bank.csv">Export</DownloadButton>
-        {manage && <ImportButton url="/admin/games/words/import" onDone={list.reload} help="Columns: word, clue, topic, difficulty" />}
+        {manage && <ImportButton url="/admin/games/words/import" onDone={list.reload} help="Columns: word, clue, topic, source_word, difficulty" />}
         {manage && <button className="btn btn-sm btn-success" onClick={() => setEditing({})}><i className="bi bi-plus-lg me-1" />Add word</button>}
       </PageHeader>
       <Card>
@@ -381,7 +384,8 @@ export function WordBankPage() {
         <DataTable loading={list.loading} error={list.error} onRetry={list.reload} rows={list.items} empty="No words."
           columns={[
             { key: 'word', label: 'Word', render: (r) => <span className="fw-semibold font-monospace">{r.word}</span> },
-            { key: 'clue', label: 'Clue' }, { key: 'topic', label: 'Topic' }, { key: 'difficulty', label: 'Difficulty' },
+            { key: 'clue', label: 'Clue' }, { key: 'sourceWord', label: 'Source word', render: (r) => (r.sourceWord ? <span className="font-monospace">{r.sourceWord}</span> : '—') },
+            { key: 'topic', label: 'Topic' }, { key: 'difficulty', label: 'Difficulty' },
             { key: 'isActive', label: 'Status', render: (r) => <Badge value={r.isActive ? 'Active' : 'Inactive'} /> },
             {
               key: 'actions', label: '', render: (r) => manage && (

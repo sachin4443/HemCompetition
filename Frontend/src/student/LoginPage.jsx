@@ -81,14 +81,13 @@ export default function LoginPage() {
           <div className="card-body p-4 p-sm-5">
             <div className="text-center mb-3">
               <img src="/logo.png" alt="HEM Foundation" style={{ maxHeight: 84, maxWidth: '70%' }} />
-              <h1 className="h4 fw-bold mt-3 mb-1">Student Competition</h1>
-              <p className="text-secondary small mb-0">Sign in with the details you were given.</p>
+              <h1 className="h4 fw-bold mt-3 mb-3">Student Login</h1>
             </div>
             <CompetitionBanner info={info} />
             {auth.notice && <div className="alert alert-warning small py-2" role="alert">{auth.notice}</div>}
             {error && <div className="alert alert-danger small py-2" role="alert">{error}</div>}
             <form onSubmit={submit} noValidate>
-              <label className="form-label fw-semibold small" htmlFor="login-user">Username or email</label>
+              <label className="form-label fw-semibold small" htmlFor="login-user">Username</label>
               <input id="login-user" className="form-control form-control-lg mb-3" autoComplete="username" autoCapitalize="none" spellCheck={false}
                 value={username} onChange={(e) => setUsername(e.target.value)} maxLength={256} required />
               <label className="form-label fw-semibold small" htmlFor="login-pass">Password</label>
@@ -102,7 +101,7 @@ export default function LoginPage() {
               </div>
               {captcha?.enabled && (
                 <div className="mb-4">
-                  <label className="form-label fw-semibold small" htmlFor="login-captcha">Verification code</label>
+                  <label className="form-label fw-semibold small" htmlFor="login-captcha">Type the numbers you see</label>
                   <div className="d-flex align-items-center gap-2 mb-2">
                     {captcha.image
                       ? <img src={captcha.image} alt="Verification code: type the five digits shown" className="border rounded-3" style={{ height: 70, maxWidth: 'calc(100% - 56px)' }} />
@@ -112,15 +111,15 @@ export default function LoginPage() {
                     </button>
                   </div>
                   <input id="login-captcha" className="form-control form-control-lg" inputMode="numeric" autoComplete="off" maxLength={5}
-                    placeholder="Type the 5 digits" value={captchaAnswer} onChange={(e) => setCaptchaAnswer(e.target.value.replace(/\D/g, ''))} />
+                    placeholder="5 numbers" value={captchaAnswer} onChange={(e) => setCaptchaAnswer(e.target.value.replace(/\D/g, ''))} />
                 </div>
               )}
               <button type="submit" className="btn btn-success btn-lg w-100 rounded-pill" disabled={busy}>
-                {busy && <span className="spinner-border spinner-border-sm me-2" aria-hidden="true" />}Sign in
+                {busy && <span className="spinner-border spinner-border-sm me-2" aria-hidden="true" />}Login
               </button>
             </form>
             <p className="text-center text-secondary small mt-4 mb-0">
-              Forgotten your password? Ask your school coordinator or the competition administrator to reset it.
+              Forgot your password? Ask your teacher.
             </p>
           </div>
         </div>

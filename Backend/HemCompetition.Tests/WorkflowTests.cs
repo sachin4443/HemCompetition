@@ -188,7 +188,8 @@ public class WorkflowTests(TestApp app) : IClassFixture<TestApp>
         // Q1 right, Q2 right, Q3 wrong, Q4 left blank; Q1 is first answered wrongly and then changed.
         await student.PutJson($"/api/quiz/attempts/{attemptId}/answer", new { orderNo = 1, optionId = Option(questions[0], "wrong one") });
         await student.PutJson($"/api/quiz/attempts/{attemptId}/answer", new { orderNo = 1, optionId = Option(questions[0], "RIGHT") });
-        await student.PutJson($"/api/quiz/attempts/{attemptId}/answer", new { orderNo = 2, optionId = Option(questions[1], "RIGHT") });
+        // The app sends answers with POST (PUT is blocked by IIS WebDAV); both are accepted.
+        await student.PostJson($"/api/quiz/attempts/{attemptId}/answer", new { orderNo = 2, optionId = Option(questions[1], "RIGHT") });
         await student.PutJson($"/api/quiz/attempts/{attemptId}/answer", new { orderNo = 3, optionId = Option(questions[2], "wrong two") });
         // An option from a different question is not accepted.
         var foreign = await app.DbAsync(db => db.QuestionOptions.OrderBy(o => o.Id).Select(o => o.Id).FirstAsync());
@@ -651,7 +652,8 @@ public class WorkflowTests(TestApp app) : IClassFixture<TestApp>
         Assert.Equal(HttpStatusCode.Conflict, (await admin.DeleteAsync($"/api/admin/roles/{(await admin.GetJson("/api/admin/roles"))[0].GetProperty("id").GetInt32()}")).StatusCode);
 
         // Word bank maintenance.
-        var wordId = (await admin.PostJson("/api/admin/games/words", new { word = "zenith", clue = "The highest point", topic = "Test" })).GetProperty("id").GetInt32();
+        var wordId = (await admin.PostJson("/api/admin/games/words", new { word = "zenith", clue = "The highest point", topic = "Test", sourceWord = "zenithal" })).GetProperty("id").GetInt32();
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.PostAsJsonAsync("/api/admin/games/words", new { word = "raisin", clue = "Dried grape", sourceWord = "orange" })).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, (await admin.PostAsJsonAsync("/api/admin/games/words", new { word = "ZENITH" })).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await admin.PostAsJsonAsync("/api/admin/games/words", new { word = "two words" })).StatusCode);
         (await admin.DeleteAsync($"/api/admin/games/words/{wordId}")).EnsureSuccessStatusCode();

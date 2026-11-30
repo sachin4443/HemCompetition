@@ -52,30 +52,122 @@ export function Game24Board({ puzzle, onChange, disabled }) {
 
 // ----------------------------------------------------------------------------- shared number grid
 
+/**
+ * State for KenKen and Futoshiki grids. A cell is chosen by tapping it, then filled with the
+ * number pad (or the keyboard on a computer). `fixed` cells cannot be changed.
+ */
 function useNumberGrid(size, givens, onChange) {
-  const [grid, setGrid] = useState(() => Array.from({ length: size }, (_, r) => Array.from({ length: size }, (_, c) => givens?.[r][c] || 0)))
-  useEffect(() => { onChange({ grid }) }, [grid, onChange])
+  const isFixed = (r, c) => !!givens?.[r][c]
+  const empty = () => Array.from({ length: size }, (_, r) => Array.from({ length: size }, (_, c) => givens?.[r][c] || 0))
+  const [grid, setGrid] = useState(empty)
+  const firstFree = () => {
+    for (let r = 0; r < size; r++) for (let c = 0; c < size; c++) if (!isFixed(r, c)) return [r, c]
+    return [0, 0]
+  }
+  const [selected, setSelected] = useState(firstFree)
   const refs = useRef({})
-  const set = (r, c, raw) => {
-    const digit = raw.replace(/\D/g, '').slice(-1)
-    const value = digit && Number(digit) >= 1 && Number(digit) <= size ? Number(digit) : 0
+  useEffect(() => { onChange({ grid }) }, [grid, onChange])
+
+  const setCell = (r, c, value) => {
+    if (isFixed(r, c)) return
     setGrid((g) => g.map((row, ri) => row.map((v, ci) => (ri === r && ci === c ? value : v))))
   }
+  /** Next editable cell after (r, c), reading left to right, top to bottom. */
+  const nextCell = (r, c) => {
+    for (let i = r * size + c + 1; i < size * size; i++) {
+      const [nr, nc] = [Math.floor(i / size), i % size]
+      if (!isFixed(nr, nc)) return [nr, nc]
+    }
+    return [r, c]
+  }
+  const select = (r, c) => {
+    if (isFixed(r, c)) return
+    setSelected([r, c])
+    refs.current[`${r}-${c}`]?.focus()
+  }
+  const enter = (n) => {
+    const [r, c] = selected
+    setCell(r, c, n)
+    const [nr, nc] = nextCell(r, c)
+    select(nr, nc)
+  }
+  /** Previous editable cell before (r, c). */
+  const prevCell = (r, c) => {
+    for (let i = r * size + c - 1; i >= 0; i--) {
+      const [pr, pc] = [Math.floor(i / size), i % size]
+      if (!isFixed(pr, pc)) return [pr, pc]
+    }
+    return null
+  }
+  // Works like Backspace: clears the selected box, or - when it is already empty because the
+  // selection moved on after typing - goes back and clears the previous box.
+  const eraseCell = () => {
+    const [r, c] = selected
+    if (grid[r][c]) { setCell(r, c, 0); return }
+    const prev = prevCell(r, c)
+    if (prev) { setCell(prev[0], prev[1], 0); select(prev[0], prev[1]) }
+  }
+  const clearGrid = () => { setGrid(empty()); select(...firstFree()) }
+
   const onKeyDown = (r, c) => (e) => {
     const move = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] }[e.key]
-    if (!move) return
-    e.preventDefault()
-    for (let step = 1; step <= size; step++) {
-      const target = refs.current[`${(r + move[0] * step + size) % size}-${(c + move[1] * step + size) % size}`]
-      if (target && !target.disabled) { target.focus(); target.select(); break }
+    if (move) {
+      e.preventDefault()
+      for (let step = 1; step <= size; step++) {
+        const [nr, nc] = [(r + move[0] * step + size) % size, (c + move[1] * step + size) % size]
+        if (!isFixed(nr, nc)) { select(nr, nc); break }
+      }
+    } else if (e.key === 'Backspace' || e.key === 'Delete') {
+      e.preventDefault()
+      setSelected([r, c])
+      if (grid[r][c] || e.key === 'Delete') setCell(r, c, 0)
+      else { const prev = prevCell(r, c); if (prev) { setCell(prev[0], prev[1], 0); select(prev[0], prev[1]) } }
+    } else if (/^[0-9]$/.test(e.key)) {
+      e.preventDefault()
+      const n = Number(e.key)
+      if (n >= 1 && n <= size) { setSelected([r, c]); setCell(r, c, n); select(...nextCell(r, c)) }
     }
   }
-  const input = (r, c, extra = {}) => (
-    <input ref={(el) => { refs.current[`${r}-${c}`] = el }} inputMode="numeric" pattern="[0-9]*" maxLength={1} autoComplete="off"
-      aria-label={`Row ${r + 1}, column ${c + 1}`} value={grid[r][c] || ''} onChange={(e) => set(r, c, e.target.value)}
-      onFocus={(e) => e.target.select()} onKeyDown={onKeyDown(r, c)} {...extra} />
+  const cell = (r, c, disabled) => (
+    // inputMode "none": tapping a cell on a phone selects it without opening the keyboard.
+    <input ref={(el) => { refs.current[`${r}-${c}`] = el }} inputMode="none" readOnly autoComplete="off"
+      className={selected[0] === r && selected[1] === c && !isFixed(r, c) ? 'cell-selected' : ''}
+      aria-label={`Row ${r + 1}, column ${c + 1}${isFixed(r, c) ? ', fixed' : ''}`} value={grid[r][c] || ''}
+      onFocus={() => !isFixed(r, c) && setSelected([r, c])} onClick={() => select(r, c)} onKeyDown={onKeyDown(r, c)}
+      disabled={disabled} tabIndex={isFixed(r, c) ? -1 : 0} />
   )
-  return { grid, input }
+  return { grid, cell, enter, eraseCell, clearGrid }
+}
+
+/** Big buttons for phones: the numbers, then Reset grid and Erase cell. */
+function NumberPad({ size, onNumber, onErase, onClear, disabled }) {
+  return (
+    <div className="mt-3" style={{ maxWidth: 360, margin: '0 auto' }}>
+      <div className="numpad mb-2" style={{ gridTemplateColumns: `repeat(${Math.min(size, 5)}, 1fr)` }}>
+        {Array.from({ length: size }, (_, i) => (
+          <button key={i} type="button" className="btn btn-primary btn-lg fw-bold" disabled={disabled}
+            onMouseDown={(e) => e.preventDefault()} onClick={() => onNumber(i + 1)} aria-label={`Number ${i + 1}`}>{i + 1}</button>
+        ))}
+      </div>
+      <EraseClear onErase={onErase} onClear={onClear} disabled={disabled} eraseLabel="Erase cell" clearLabel="Reset grid" />
+    </div>
+  )
+}
+
+/** The Erase / Clear pair every game board shows. */
+export function EraseClear({ onErase, onClear, disabled, eraseLabel = 'Erase', clearLabel = 'Clear' }) {
+  return (
+    <div className="d-flex justify-content-center gap-2">
+      <button type="button" className="btn btn-outline-warning text-dark fw-semibold rounded-pill px-3 flex-grow-1" style={{ maxWidth: 170 }}
+        disabled={disabled} onMouseDown={(e) => e.preventDefault()} onClick={onErase}>
+        <i className="bi bi-backspace me-1" aria-hidden="true" />{eraseLabel}
+      </button>
+      <button type="button" className="btn btn-outline-secondary fw-semibold rounded-pill px-3 flex-grow-1" style={{ maxWidth: 170 }}
+        disabled={disabled} onMouseDown={(e) => e.preventDefault()} onClick={onClear}>
+        <i className="bi bi-arrow-counterclockwise me-1" aria-hidden="true" />{clearLabel}
+      </button>
+    </div>
+  )
 }
 
 // ----------------------------------------------------------------------------- KenKen
@@ -84,7 +176,7 @@ const CAGE_COLORS = ['#fde68a', '#bfdbfe', '#fecaca', '#bbf7d0', '#ddd6fe', '#fe
 
 export function KenKenBoard({ puzzle, onChange, disabled }) {
   const { size, cageGrid, labelGrid } = puzzle
-  const { input } = useNumberGrid(size, null, onChange)
+  const g = useNumberGrid(size, null, onChange)
   const color = (id) => CAGE_COLORS[(id.charCodeAt(0) - 65) % CAGE_COLORS.length]
   const edge = (r, c, dr, dc) => {
     const other = cageGrid[r + dr]?.[c + dc]
@@ -92,16 +184,17 @@ export function KenKenBoard({ puzzle, onChange, disabled }) {
   }
   return (
     <div className="text-center">
-      <p className="text-secondary small mb-3">Fill 1–{size}. No repeats in a row or column. Each coloured cage must make its target.</p>
+      <p className="text-secondary small mb-3">Fill 1–{size}. No number twice in a row or column. Each colour box must make its number.</p>
       <div className="grid-board" style={{ '--n': size, gridTemplateColumns: `repeat(${size}, var(--cell))` }} role="grid" aria-label="KenKen grid">
         {cageGrid.map((row, r) => row.map((id, c) => (
           <div key={`${r}-${c}`} className="grid-cell kenken-cell" role="gridcell"
             style={{ background: color(id), borderTop: edge(r, c, -1, 0), borderBottom: edge(r, c, 1, 0), borderLeft: edge(r, c, 0, -1), borderRight: edge(r, c, 0, 1) }}>
             {labelGrid[r][c] && <span className="kenken-label">{labelGrid[r][c].replace('x', '×').replace('/', '÷').replace('-', '−')}</span>}
-            {input(r, c, { disabled })}
+            {g.cell(r, c, disabled)}
           </div>
         )))}
       </div>
+      <NumberPad size={size} onNumber={g.enter} onErase={g.eraseCell} onClear={g.clearGrid} disabled={disabled} />
     </div>
   )
 }
@@ -110,12 +203,12 @@ export function KenKenBoard({ puzzle, onChange, disabled }) {
 
 export function FutoshikiBoard({ puzzle, onChange, disabled }) {
   const { size, givens, hSigns, vSigns } = puzzle
-  const { input } = useNumberGrid(size, givens, onChange)
+  const g = useNumberGrid(size, givens, onChange)
   const cells = []
   for (let r = 0; r < size; r++) {
     for (let c = 0; c < size; c++) {
       const given = givens[r][c] !== 0
-      cells.push(<div key={`c${r}-${c}`} className={`grid-cell futo-cell ${given ? 'given' : ''}`}>{input(r, c, { disabled: disabled || given, readOnly: given })}</div>)
+      cells.push(<div key={`c${r}-${c}`} className={`grid-cell futo-cell ${given ? 'given' : ''}`}>{g.cell(r, c, disabled)}</div>)
       if (c < size - 1) cells.push(<div key={`h${r}-${c}`} className="futo-sign" aria-hidden={!hSigns[r][c]}>{hSigns[r][c]}</div>)
     }
     if (r < size - 1) {
@@ -129,17 +222,18 @@ export function FutoshikiBoard({ puzzle, onChange, disabled }) {
   const template = Array.from({ length: size * 2 - 1 }, (_, i) => (i % 2 === 0 ? 'var(--cell)' : 'calc(var(--cell) * .45)')).join(' ')
   return (
     <div className="text-center">
-      <p className="text-secondary small mb-3">Fill 1–{size}. No repeats in a row or column. Every &lt; &gt; ∧ ∨ sign must be true (the point faces the smaller number).</p>
+      <p className="text-secondary small mb-3">Fill 1–{size}. No number twice in a row or column. Every &lt; &gt; ∧ ∨ sign must be true (the point faces the smaller number).</p>
       <div className="grid-board align-items-center justify-items-center" style={{ '--n': size, gridTemplateColumns: template, justifyItems: 'center', alignItems: 'center' }} aria-label="Futoshiki grid">
         {cells}
       </div>
+      <NumberPad size={size} onNumber={g.enter} onErase={g.eraseCell} onClear={g.clearGrid} disabled={disabled} />
     </div>
   )
 }
 
 // ----------------------------------------------------------------------------- Scramble
 
-function LetterInputs({ length, highlight, value, onChange, disabled, label }) {
+function LetterInputs({ length, highlight, value, onChange, disabled, label, onActive }) {
   const refs = useRef([])
   const chars = Array.from({ length }, (_, i) => value[i] || '')
   const setAt = (i, ch) => {
@@ -162,7 +256,7 @@ function LetterInputs({ length, highlight, value, onChange, disabled, label }) {
             if (e.key === 'ArrowLeft') refs.current[i - 1]?.focus()
             if (e.key === 'ArrowRight') refs.current[i + 1]?.focus()
           }}
-          onFocus={(e) => e.target.select()} />
+          onFocus={(e) => { e.target.select(); onActive?.() }} />
       ))}
     </div>
   )
@@ -171,23 +265,33 @@ function LetterInputs({ length, highlight, value, onChange, disabled, label }) {
 export function ScrambleBoard({ puzzle, onChange, disabled }) {
   const [words, setWords] = useState(() => puzzle.rows.map(() => ''))
   const [final, setFinal] = useState('')
+  // Which row Erase works on: a row number, or 'final'.
+  const [active, setActive] = useState(0)
   useEffect(() => { onChange({ words: words.map((w) => w.replace(/ /g, '')), final: final.replace(/ /g, '') }) }, [words, final, onChange])
+  const dropLast = (text) => {
+    const chars = text.split('')
+    for (let i = chars.length - 1; i >= 0; i--) if (chars[i] && chars[i] !== ' ') { chars[i] = ' '; break }
+    return chars.join('').replace(/ +$/, '')
+  }
+  const erase = () => (active === 'final' ? setFinal(dropLast) : setWords((ws) => ws.map((w, i) => (i === active ? dropLast(w) : w))))
+  const clear = () => { setWords(puzzle.rows.map(() => '')); setFinal(''); setActive(0) }
   return (
     <div>
-      <p className="text-secondary small text-center mb-3">Unscramble each word. Then rearrange the letters in the <span className="px-1 rounded" style={{ background: '#fde68a' }}>yellow</span> boxes to make the final word.</p>
+      <p className="text-secondary small text-center mb-3">Make a word from each row. Then use the letters in the <span className="px-1 rounded" style={{ background: '#fde68a' }}>yellow</span> boxes to make the last word.</p>
       {puzzle.rows.map((row, r) => (
         <div key={r} className="mb-3 pb-3 border-bottom">
           <div className="d-flex justify-content-center flex-wrap gap-1 mb-2" aria-label={`Jumbled letters for word ${r + 1}`}>
             {row.scrambled.split('').map((ch, i) => <span key={i} className="letter-tile">{ch}</span>)}
           </div>
           <LetterInputs length={row.length} highlight={row.highlight} value={words[r]} disabled={disabled} label={`Word ${r + 1}`}
-            onChange={(v) => setWords((ws) => ws.map((w, i) => (i === r ? v : w)))} />
+            onActive={() => setActive(r)} onChange={(v) => setWords((ws) => ws.map((w, i) => (i === r ? v : w)))} />
         </div>
       ))}
-      <div className="text-center">
-        <div className="fw-semibold small mb-2">Final word ({puzzle.finalLength} letters)</div>
-        <LetterInputs length={puzzle.finalLength} highlight={-1} value={final} disabled={disabled} label="Final word" onChange={setFinal} />
+      <div className="text-center mb-3">
+        <div className="fw-semibold small mb-2">Last word ({puzzle.finalLength} letters)</div>
+        <LetterInputs length={puzzle.finalLength} highlight={-1} value={final} disabled={disabled} label="Final word" onActive={() => setActive('final')} onChange={setFinal} />
       </div>
+      <EraseClear onErase={erase} onClear={clear} disabled={disabled} />
     </div>
   )
 }
@@ -215,6 +319,7 @@ export function WordSearchBoard({ puzzle, onChange, onComplete, disabled }) {
   useEffect(() => {
     const answer = { found: found.map(({ start, end }) => ({ start, end })) }
     callbacks.current.onChange(answer)
+    if (found.length < words.length) completed.current = false
     if (found.length === words.length && !completed.current) {
       completed.current = true
       callbacks.current.onComplete?.(answer)
@@ -282,22 +387,62 @@ export function WordSearchBoard({ puzzle, onChange, onComplete, disabled }) {
           return <div key={key} data-cell={key} role="gridcell" className={`ws-cell ${foundCells.has(key) ? 'found' : ''} ${selCells.has(key) ? 'sel' : ''}`}>{ch}</div>
         }))}
       </div>
-      <div className="small text-secondary mt-2" aria-live="polite">{found.length} of {words.length} found</div>
+      <div className="small text-secondary mt-2 mb-3" aria-live="polite">{found.length} of {words.length} found</div>
+      <EraseClear disabled={disabled || (!found.length && !anchor)} eraseLabel="Undo last word"
+        onErase={() => { setAnchor(null); setHover(null); setFound((f) => f.slice(0, -1)) }}
+        onClear={() => { setAnchor(null); setHover(null); setFound([]) }} />
     </div>
   )
 }
 
 // ----------------------------------------------------------------------------- Word Challenge
 
+/**
+ * Word Challenge: a clue, the answer boxes, and below them the letters of a word. Tap the letters
+ * (or type them) to build the answer; each letter can be used once.
+ */
 export function WordChallengeBoard({ puzzle, onChange, disabled }) {
-  const [answer, setAnswer] = useState('')
-  useEffect(() => { onChange({ answer: answer.replace(/ /g, '') }) }, [answer, onChange])
+  const letters = (puzzle.letters || '').split('')
+  const [picked, setPicked] = useState([]) // indexes into `letters`
+  const answer = picked.map((i) => letters[i]).join('')
+  useEffect(() => { onChange({ answer }) }, [answer, onChange])
+
+  const pick = (i) => { if (!disabled && !picked.includes(i) && picked.length < puzzle.length) setPicked((p) => [...p, i]) }
+  const erase = () => setPicked((p) => p.slice(0, -1))
+  const clear = () => setPicked([])
+
+  useEffect(() => {
+    const onKey = (e) => {
+      if (disabled || e.ctrlKey || e.metaKey || e.altKey) return
+      if (e.key === 'Backspace') { e.preventDefault(); erase(); return }
+      const ch = e.key.length === 1 ? e.key.toUpperCase() : ''
+      if (!/^[A-Z]$/.test(ch)) return
+      const i = letters.findIndex((l, idx) => l === ch && !picked.includes(idx))
+      if (i >= 0) { e.preventDefault(); pick(i) }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  })
+
   return (
     <div className="text-center">
-      {puzzle.topic && <span className="badge text-bg-light border mb-2">{puzzle.topic}</span>}
-      <p className="fs-5 fw-semibold mb-3">{puzzle.question}</p>
-      <LetterInputs length={puzzle.length} highlight={-1} value={answer} onChange={setAnswer} disabled={disabled} label="Your answer" />
-      <div className="small text-secondary mt-2">{puzzle.length} letters</div>
+      <div className="border rounded-3 bg-light px-3 py-3 mb-3 mx-auto" style={{ maxWidth: 520 }}>
+        {puzzle.topic && <span className="badge text-bg-light border mb-2">{puzzle.topic}</span>}
+        <p className="fs-5 fw-semibold mb-0">{puzzle.question} <span className="text-secondary fw-normal">({puzzle.length} letters)</span></p>
+      </div>
+      <div className="letter-row mb-3" aria-live="polite" aria-label={`Your answer: ${answer || 'empty'}`}>
+        {Array.from({ length: puzzle.length }, (_, i) => (
+          <span key={i} className={`letter-box d-inline-flex align-items-center justify-content-center ${i === picked.length ? 'border-warning' : ''}`}>{answer[i] || ''}</span>
+        ))}
+      </div>
+      <p className="small text-secondary mb-2">Use these letters:</p>
+      <div className="d-flex justify-content-center flex-wrap gap-2 mb-3" role="group" aria-label="Letters">
+        {letters.map((ch, i) => (
+          <button key={i} type="button" className={`btn word-tile ${picked.includes(i) ? 'used' : ''}`} disabled={disabled || picked.includes(i)}
+            onClick={() => pick(i)} aria-label={`Letter ${ch}`}>{ch}</button>
+        ))}
+      </div>
+      <EraseClear onErase={erase} onClear={clear} disabled={disabled || !picked.length} />
     </div>
   )
 }

@@ -87,7 +87,9 @@ api.interceptors.response.use(
 export function errorMessage(error, fallback = 'Something went wrong. Please try again.') {
   if (error?.response?.data?.message) return error.response.data.message
   if (error?.code === 'ECONNABORTED' || !error?.response) return 'Cannot reach the server. Check your internet connection.'
-  return fallback
+  // No readable message (for example a proxy or web-server error page): include the status code so
+  // the problem can be traced.
+  return `${fallback} (error ${error.response.status})`
 }
 
 export const errorCode = (error) => error?.response?.data?.code

@@ -212,7 +212,10 @@ public sealed class WordSearchEngine : IGameEngine
     }
 }
 
-/// <summary>Word Challenge: answer a clue with a word of a stated length.</summary>
+/// <summary>
+/// Word Challenge: a clue, and a word (or set of letters) below it. The student builds the answer
+/// to the clue from those letters - for example "Dried grape" from VISIONARY gives RAISIN.
+/// </summary>
 public sealed class WordChallengeEngine : IGameEngine
 {
     public string Key => "word";
@@ -224,17 +227,50 @@ public sealed class WordChallengeEngine : IGameEngine
         if (options.Count == 0) throw new GameUnavailableException("The word bank does not have enough clued words for Word Challenge.");
         var pick = options[ctx.Rng.Next(options.Count)];
         ctx.UsedWords.Add(pick.Word);
+        var (letters, isWord) = SourceFor(pick, ctx);
         return new GeneratedRound(
-            new JsonObject { ["question"] = pick.Clue, ["length"] = pick.Word.Length, ["topic"] = pick.Topic },
+            new JsonObject { ["question"] = pick.Clue, ["length"] = pick.Word.Length, ["topic"] = pick.Topic, ["letters"] = letters, ["lettersAreWord"] = isWord },
             new JsonObject { ["answer"] = pick.Word });
+    }
+
+    /// <summary>
+    /// The letters shown under the clue: the source word the admin entered; otherwise a longer word
+    /// from the bank that contains the answer's letters; otherwise the answer's letters shuffled
+    /// together with a few extra letters.
+    /// </summary>
+    private static (string Letters, bool IsWord) SourceFor(WordEntry pick, GenerationContext ctx)
+    {
+        var answer = pick.Word;
+        var given = pick.SourceWord?.Trim().ToUpperInvariant();
+        if (!string.IsNullOrEmpty(given) && given.All(char.IsAsciiLetterUpper) && EngineHelpers.CanBuild(answer, given))
+            return (given, true);
+
+        var containing = ctx.Words
+            .Select(w => w.Word)
+            .Where(w => w != answer && w.Length > answer.Length && w.Length <= 12 && !w.Contains(answer) && EngineHelpers.CanBuild(answer, w))
+            .ToList();
+        if (containing.Count > 0) return (containing[ctx.Rng.Next(containing.Count)], true);
+
+        var extra = ctx.Difficulty switch { Difficulty.Easy => 2, Difficulty.Medium => 3, _ => 4 };
+        var letters = answer.ToList();
+        for (var i = 0; i < extra; i++) letters.Add((char)('A' + ctx.Rng.Next(26)));
+        for (var attempt = 0; attempt < 20; attempt++)
+        {
+            ctx.Rng.Shuffle(letters);
+            var text = new string(letters.ToArray());
+            if (!text.Contains(answer)) return (text, false);
+        }
+        return (new string(letters.ToArray()), false);
     }
 
     public ValidationResult Validate(JsonObject puzzle, JsonObject solution, JsonElement submission)
     {
         var answer = EngineHelpers.ReadString(submission, "answer");
-        if (string.IsNullOrEmpty(answer)) return ValidationResult.Wrong("Type your answer.");
+        if (string.IsNullOrEmpty(answer)) return ValidationResult.Wrong("Make a word from the letters.");
         var length = puzzle["length"]!.GetValue<int>();
         if (answer.Length != length) return ValidationResult.Wrong($"The answer has {length} letters.");
+        var letters = puzzle["letters"]?.GetValue<string>();
+        if (letters != null && !EngineHelpers.CanBuild(answer, letters)) return ValidationResult.Wrong("Use only the letters shown.");
         return answer == solution["answer"]!.GetValue<string>()
             ? ValidationResult.Correct
             : ValidationResult.Wrong("That is not the right word. Try again.");

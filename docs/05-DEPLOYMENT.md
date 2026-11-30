@@ -77,6 +77,10 @@ dotnet publish -c Release -o ../../publish
 Run `publish/HemCompetition.API.dll` (`dotnet HemCompetition.API.dll`) as a service or under IIS
 (ASP.NET Core Hosting Bundle), with `ASPNETCORE_ENVIRONMENT=Production` and the settings above.
 
+Under IIS keep the included `web.config`: it removes the WebDAV module, which otherwise rejects
+PUT and DELETE requests with an empty `405` (admin edits and deletes would fail), and raises the
+upload limit for evidence clips.
+
 * Serve over **HTTPS only**. Browsers allow camera access only on HTTPS (or localhost).
 * Run **one instance**. Rate limits, the settings cache and API diagnostics are in-process; running
   several instances needs shared storage for evidence and a distributed limiter.

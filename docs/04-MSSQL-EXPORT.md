@@ -36,14 +36,18 @@ file twice does not create duplicates. Afterwards open **Mega Quiz**, set the ru
 ## Word lists → Word bank import
 
 ```sql
--- Word Challenge (clue + answer)
-SELECT WG_Answer AS word, WG_Question AS clue, WG_TopicName AS topic FROM /* word game table */;
+-- Word Challenge: clue, answer, and the word shown under the clue (e.g. VISIONARY -> RAISIN).
+-- In the old data that word is the topic name of the question group.
+SELECT WG_Answer AS word, WG_Question AS clue, WG_TopicName AS source_word FROM /* word game table */;
 -- Puzzle words
 SELECT Answer AS word FROM Puzzle_Comp_Master;
 ```
 
-**Admin → Word bank → Import**. Words must be 3–20 letters without spaces. Scramble and Puzzle
-are generated from this list; Word Challenge uses the entries that have a clue. A starter list of
+**Admin → Word bank → Import**. Words must be 3–20 letters without spaces. `source_word` is optional;
+when it is given the answer must be makeable from its letters (the import checks this). Scramble and Puzzle
+are generated from this list; Word Challenge uses the entries that have a clue. When an entry has no
+source word, a longer word from the bank containing its letters is used, or else the answer's letters
+shuffled with a few extra letters. A starter list of
 144 words is loaded automatically into an empty word bank so the games work before any import.
 
 ## Past results

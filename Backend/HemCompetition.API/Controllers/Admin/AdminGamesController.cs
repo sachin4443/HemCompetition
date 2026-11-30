@@ -30,6 +30,7 @@ public sealed class WordRequest
     [Required, RegularExpression("^[A-Za-z]{3,20}$", ErrorMessage = "A word must be 3-20 letters with no spaces.")] public string Word { get; set; } = "";
     [StringLength(500)] public string? Clue { get; set; }
     [StringLength(100)] public string? Topic { get; set; }
+    [RegularExpression("^[A-Za-z]{0,40}$", ErrorMessage = "The source word must be letters only.")] public string? SourceWord { get; set; }
     public Difficulty Difficulty { get; set; } = Difficulty.Medium;
     public bool IsActive { get; set; } = true;
 }
@@ -111,7 +112,7 @@ public class AdminGamesController(AppDbContext db, AuditService audit, GameEngin
         {
             Rng = new Random(), Difficulty = game.Difficulty, Config = JsonNode.Parse(game.Config) as JsonObject ?? new JsonObject(),
             Words = engine.RequiresWords
-                ? await db.WordBank.AsNoTracking().Where(w => w.IsActive).Select(w => new WordEntry(w.Word, w.Clue, w.Topic)).ToListAsync()
+                ? await db.WordBank.AsNoTracking().Where(w => w.IsActive).Select(w => new WordEntry(w.Word, w.Clue, w.Topic, w.SourceWord)).ToListAsync()
                 : []
         };
         try
@@ -139,7 +140,7 @@ public class AdminGamesController(AppDbContext db, AuditService audit, GameEngin
         }
         var total = await q.CountAsync();
         var items = await q.OrderBy(w => w.Word).Skip(page.Skip).Take(page.PageSize)
-            .Select(w => new { id = w.Id, word = w.Word, clue = w.Clue, topic = w.Topic, difficulty = w.Difficulty.ToString(), isActive = w.IsActive }).ToListAsync();
+            .Select(w => new { id = w.Id, word = w.Word, clue = w.Clue, topic = w.Topic, sourceWord = w.SourceWord, difficulty = w.Difficulty.ToString(), isActive = w.IsActive }).ToListAsync();
         return Ok(new PagedResult<object>(items, total, page.Page, page.PageSize));
     }
 
@@ -182,7 +183,7 @@ public class AdminGamesController(AppDbContext db, AuditService audit, GameEngin
         return Ok(new { id });
     }
 
-    /// <summary>Columns: word, clue, topic, difficulty. Existing words are updated.</summary>
+    /// <summary>Columns: word, clue, topic, source_word, difficulty. Existing words are updated.</summary>
     [HttpPost("words/import")]
     [RequirePermission(Permissions.GamesManage)]
     [RequestSizeLimit(6_000_000)]
@@ -190,7 +191,8 @@ public class AdminGamesController(AppDbContext db, AuditService audit, GameEngin
     {
         var table = await TabularFile.ReadAsync(file);
         int cWord = table.Column("word", "answer"), cClue = table.Column("clue", "question", "hint"),
-            cTopic = table.Column("topic", "category"), cDiff = table.Column("difficulty", "level");
+            cTopic = table.Column("topic", "category"), cDiff = table.Column("difficulty", "level"),
+            cSource = table.Column("sourceword", "source", "letters", "givenword", "wordletters");
         if (cWord < 0) throw ApiException.BadRequest("The file needs a 'word' column.");
         var existing = await db.WordBank.ToDictionaryAsync(w => w.Word);
         var errors = new List<string>();
@@ -214,6 +216,13 @@ public class AdminGamesController(AppDbContext db, AuditService audit, GameEngin
             var topic = TabularFile.Table.Cell(row, cTopic);
             if (clue.Length > 0) entry.Clue = clue[..Math.Min(clue.Length, 500)];
             if (topic.Length > 0) entry.Topic = topic[..Math.Min(topic.Length, 100)];
+            var source = TabularFile.Table.Cell(row, cSource).ToUpperInvariant();
+            if (source.Length > 0)
+            {
+                if (source.Length > 40 || !source.All(char.IsAsciiLetterUpper)) { errors.Add($"Row {i + 2}: source word '{source}' must be letters only."); continue; }
+                if (!EngineHelpers.CanBuild(word, source)) { errors.Add($"Row {i + 2}: '{word}' cannot be made from the letters of '{source}'."); continue; }
+                entry.SourceWord = source;
+            }
             entry.Difficulty = difficulty;
         }
         if (errors.Count > 0)
@@ -231,14 +240,18 @@ public class AdminGamesController(AppDbContext db, AuditService audit, GameEngin
     public async Task<IActionResult> ExportWords()
     {
         var words = await db.WordBank.AsNoTracking().OrderBy(w => w.Word).ToListAsync();
-        return File(TabularFile.ToCsv(["word", "clue", "topic", "difficulty", "active"],
-            words.Select(w => new object?[] { w.Word, w.Clue, w.Topic, w.Difficulty.ToString(), w.IsActive })), "text/csv", "word-bank.csv");
+        return File(TabularFile.ToCsv(["word", "clue", "topic", "source_word", "difficulty", "active"],
+            words.Select(w => new object?[] { w.Word, w.Clue, w.Topic, w.SourceWord, w.Difficulty.ToString(), w.IsActive })), "text/csv", "word-bank.csv");
     }
 
     private static void Apply(WordBankEntry entry, WordRequest model)
     {
         entry.Clue = string.IsNullOrWhiteSpace(model.Clue) ? null : model.Clue.Trim();
         entry.Topic = string.IsNullOrWhiteSpace(model.Topic) ? null : model.Topic.Trim();
+        var source = string.IsNullOrWhiteSpace(model.SourceWord) ? null : model.SourceWord.Trim().ToUpperInvariant();
+        if (source != null && !EngineHelpers.CanBuild(entry.Word, source))
+            throw ApiException.BadRequest($"{entry.Word} cannot be made from the letters of {source}.");
+        entry.SourceWord = source;
         entry.Difficulty = model.Difficulty;
         entry.IsActive = model.IsActive;
     }

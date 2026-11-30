@@ -62,7 +62,11 @@ body { background: #f4f6f8; color: #1f2933; overflow-x: hidden; }
 .grid-board { --n: 4; --cell: min(72px, calc((100vw - 3rem) / (var(--n) * 1.45))); display: inline-grid; user-select: none; }
 .grid-cell { width: var(--cell); height: var(--cell); position: relative; }
 .grid-cell input { width: 100%; height: 100%; border: 0; background: transparent; text-align: center; font-size: calc(var(--cell) * .5); font-weight: 700; padding: 0; caret-color: var(--hc-green); }
-.grid-cell input:focus { outline: 3px solid var(--hc-amber); outline-offset: -3px; }
+.grid-cell input { cursor: pointer; }
+.grid-cell input:focus, .grid-cell input.cell-selected { outline: 4px solid var(--hc-amber); outline-offset: -4px; }
+.grid-cell input:disabled { color: #1e293b; opacity: 1; }
+.numpad { display: grid; gap: .5rem; }
+.numpad .btn { min-height: 54px; font-size: 1.4rem; }
 .kenken-cell { border: 1px solid #cbd5e1; }
 .kenken-label { position: absolute; top: 2px; left: 4px; font-size: calc(var(--cell) * .2); font-weight: 700; color: #1e293b; pointer-events: none; }
 .futo-cell { border: 2px solid #334155; border-radius: .5rem; background: #fff; }
@@ -80,6 +84,16 @@ body { background: #f4f6f8; color: #1f2933; overflow-x: hidden; }
 .letter-box.highlight { background: #fde68a; border-color: #d97706; }
 .letter-tile { min-width: 38px; height: 44px; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; font-size: 1.15rem; background: #e0f2fe; border-radius: .5rem; padding: 0 .4rem; }
 @media (max-width: 400px) { .letter-box { width: 34px; height: 42px; font-size: 1.1rem; } .letter-tile { min-width: 30px; height: 38px; } }
+
+/* Word Challenge letter tiles */
+.word-tile { min-width: 46px; height: 50px; font-size: 1.3rem; font-weight: 800; color: #fff; background: #0284c7; border-radius: .6rem; }
+.word-tile:hover { background: #0369a1; color: #fff; }
+.word-tile.used, .word-tile:disabled { background: #cbd5e1; color: #64748b; opacity: 1; }
+@media (max-width: 400px) { .word-tile { min-width: 38px; height: 44px; font-size: 1.1rem; } }
+
+/* Keeps the camera preview from covering buttons at the bottom of the page */
+body.has-cam { padding-bottom: 130px; }
+@media (max-width: 575.98px) { body.has-cam { padding-bottom: 100px; } }
 
 /* Word search */
 .ws-grid { --n: 10; --cell: min(40px, calc((100vw - 2.5rem) / var(--n))); display: inline-grid; grid-template-columns: repeat(var(--n), var(--cell)); touch-action: none; user-select: none; }
